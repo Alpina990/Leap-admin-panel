@@ -687,7 +687,7 @@ export default function AdminApp({session}:{session:AdminSession}){
     return filter===messagesMetric;
   }
   function clearSearch(){setDraft("");setUsername("");setAudience("all");setOffset(0);setSelected(null);setRevision(value=>value+1);}
-  const canWithdrawOrder=(order:Orders["items"][number])=>order.status==="paid"&&order.includedInSales!==false&&BigInt(order.amountTiyin)%BigInt(100)===BigInt(0);
+  const canWithdrawOrder=(order:Orders["items"][number])=>order.status==="paid"&&order.includedInSales!==false&&(order.withdrawableAmount??0)>0;
   async function withdrawTransaction(order:Orders["items"][number]){
     if(withdrawBusy[order.id]||(!order.withdrawalId&&!canWithdrawOrder(order)))return;
     setWithdrawError("");
@@ -703,7 +703,7 @@ export default function AdminApp({session}:{session:AdminSession}){
         return;
       }
       const note=`Tranzaksiya ${order.id.slice(0,18)} · ${orderPersonName(order)}`.slice(0,255);
-      const response=await fetch("/api/admin/withdrawals",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Admin-CSRF":session.csrfToken},body:JSON.stringify({amount:Number(BigInt(order.amountTiyin)/BigInt(100)),note,sourceTransactionId:order.id,requestId:crypto.randomUUID()}),signal:AbortSignal.timeout(12000)});
+      const response=await fetch("/api/admin/withdrawals",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Admin-CSRF":session.csrfToken},body:JSON.stringify({amount:order.withdrawableAmount,note,sourceTransactionId:order.id,requestId:crypto.randomUUID()}),signal:AbortSignal.timeout(12000)});
       if(response.status===401){window.location.replace("/login");return;}
       const data=await response.json();
       if(!response.ok)throw new Error(data.error?.message??"Yechishni yozib bo‘lmadi.");
@@ -779,7 +779,7 @@ export default function AdminApp({session}:{session:AdminSession}){
       {icon:CircleDollarSign,label:"Jami tushum",value:formatMoneyCompact(summary.data?.revenueTiyin),tone:"success" as const,filter:"commerce-revenue"},
       {icon:Percent,label:"Sof daromad",value:formatMoneyCompact(summary.data?.netRevenueTiyin),tone:"success" as const},
       {icon:ArrowDown,label:"Yechib olingan",value:withdrawals.data?withdrawalMoneyCompact(Number(withdrawals.data.withdrawnTotal)||0):"—",tone:"danger" as const,filter:"commerce-withdrawn"},
-      {icon:WalletCards,label:"Balans",value:currentBalanceSummary.data&&currentBalanceWithdrawals.data?formatMoneyCompact(availableBalanceTiyin(currentBalanceSummary.data.revenueTiyin,currentBalanceWithdrawals.data.withdrawnTotal)):"—",tone:"success" as const,filter:"commerce-balance"},
+      {icon:WalletCards,label:"Balans",value:currentBalanceSummary.data&&currentBalanceWithdrawals.data?formatMoneyCompact(availableBalanceTiyin(currentBalanceSummary.data.netRevenueTiyin??currentBalanceSummary.data.revenueTiyin,currentBalanceWithdrawals.data.withdrawnTotal)):"—",tone:"success" as const,filter:"commerce-balance"},
       {icon:WalletCards,label:"To‘langan buyurtmalar",value:summary.data?.paidOrders.toLocaleString("en-US")??"—",tone:"success" as const,filter:"commerce-paid"},
       {icon:Clock3,label:"Kutilayotgan",value:summary.data?.health?.paymentsPending.toLocaleString("en-US")??"—",tone:"warning" as const,filter:"commerce-pending"},
     ];
